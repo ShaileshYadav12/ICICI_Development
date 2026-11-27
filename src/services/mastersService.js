@@ -321,10 +321,10 @@ export async function loadMastersScrips(onProgress) {
 
           if (creationDateSec) {
             await saveToIndexedDB(KEY_CREATION_DATE_SEC, creationDateSec);
-            try { localStorage.setItem(KEY_CREATION_DATE_SEC, String(creationDateSec)); } catch (e) {}
+            try { localStorage.setItem(KEY_CREATION_DATE_SEC, String(creationDateSec)); } catch (e) { }
           }
           if (serverDateStr) {
-            try { localStorage.setItem(KEY_DATE, serverDateStr); } catch (e) {}
+            try { localStorage.setItem(KEY_DATE, serverDateStr); } catch (e) { }
           }
 
           console.log(`[Masters] Successfully loaded & cached in memory: ${symbols.length} symbols.`);

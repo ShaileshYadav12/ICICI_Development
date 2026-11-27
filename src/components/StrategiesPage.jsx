@@ -8,6 +8,19 @@ import statusIcon from '../../assets/Web/status.svg';
 import infoIcon from '../../assets/Web/margin/Info.svg';
 import dropdownIcon from '../../assets/Web/dropdown.svg';
 import closeIcon from '../../assets/Web/close.svg';
+import BacktestReport from './BacktestReport';
+import {
+  createThetaInstruction,
+  createThetaHedgeInstruction,
+  createSmartTradingInstruction,
+  pauseInstruction,
+  resumeInstruction,
+  stopInstruction,
+  squareOffAndExitInstruction,
+  fetchPositions,
+  fetchAlgoLog,
+  fetchReport
+} from '../services/researchAlgoService';
 import './StrategiesPage.css';
 import './SmartTrading.css';
 
@@ -242,8 +255,8 @@ export default function StrategiesPage() {
   const [selectedPositionStrategy, setSelectedPositionStrategy] = useState(null);
   const [isStopModalOpen, setIsStopModalOpen] = useState(false);
   const [selectedStopStrategy, setSelectedStopStrategy] = useState(null);
-  const [runningStrategies, setRunningStrategies] = useState(defaultRunningStrategies);
-  const [completedStrategies, setCompletedStrategies] = useState(defaultCompletedStrategies);
+  const [runningStrategies, setRunningStrategies] = useState([]);
+  const [completedStrategies, setCompletedStrategies] = useState([]);
   const [restartConfirmStrategy, setRestartConfirmStrategy] = useState(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedDeleteStrategy, setSelectedDeleteStrategy] = useState(null);
@@ -254,6 +267,7 @@ export default function StrategiesPage() {
   const [selectedReportPeriod, setSelectedReportPeriod] = useState(null);
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
+  const [activeReportData, setActiveReportData] = useState(null);
 
   // Video Tutorial Modal state
   const [videoModal, setVideoModal] = useState({
@@ -261,6 +275,55 @@ export default function StrategiesPage() {
     title: '',
     url: ''
   });
+
+  // Fetch Live Reports for Running (InstState: 2) and Completed (InstState: 3) from API 9
+  useEffect(() => {
+    let isMounted = true;
+    const loadLiveReports = async () => {
+      try {
+        const runningRes = await fetchReport(2);
+        if (isMounted && runningRes.success && Array.isArray(runningRes.list) && runningRes.list.length > 0) {
+          const mappedRunning = runningRes.list.map((item, idx) => ({
+            id: `api-run-${item.InstID || idx}`,
+            instId: item.InstID,
+            title: item.ResearchAlgoType || item.AlgoName || 'Nifty Algo',
+            status: 'RUNNING',
+            tags: ['RESEARCH BACKED', 'INTRADAY'],
+            startTime: item.StartTime ? new Date(item.StartTime * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '09:20 AM',
+            endTime: item.EndTime ? new Date(item.EndTime * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '03:15 PM',
+            totalPnl: (item.RealizedAmount !== undefined || item.UnrealizedAmount !== undefined) ? `₹${((item.RealizedAmount || 0) + (item.UnrealizedAmount || 0)).toFixed(2)}` : '₹0.00',
+            bookedPnl: item.RealizedAmount !== undefined ? `₹${item.RealizedAmount.toFixed(2)}` : '₹0.00',
+            items: []
+          }));
+          setRunningStrategies(mappedRunning);
+        }
+
+        const completedRes = await fetchReport(3);
+        if (isMounted && completedRes.success && Array.isArray(completedRes.list) && completedRes.list.length > 0) {
+          const mappedCompleted = completedRes.list.map((item, idx) => ({
+            id: `api-comp-${item.InstID || idx}`,
+            instId: item.InstID,
+            title: item.ResearchAlgoType || item.AlgoName || 'Nifty Algo',
+            status: 'COMPLETED',
+            tags: ['RESEARCH BACKED', 'INTRADAY'],
+            startTime: item.StartTime ? new Date(item.StartTime * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '09:20 AM',
+            endTime: item.EndTime ? new Date(item.EndTime * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '03:15 PM',
+            totalPnl: (item.RealizedAmount !== undefined || item.UnrealizedAmount !== undefined) ? `₹${((item.RealizedAmount || 0) + (item.UnrealizedAmount || 0)).toFixed(2)}` : '₹0.00',
+            bookedPnl: item.RealizedAmount !== undefined ? `₹${item.RealizedAmount.toFixed(2)}` : '₹0.00',
+            items: []
+          }));
+          setCompletedStrategies(mappedCompleted);
+        }
+      } catch (err) {
+        console.warn('[StrategiesPage] fetchReport error:', err);
+      }
+    };
+
+    loadLiveReports();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleOpenVideo = (title, url) => {
     setVideoModal({
@@ -674,6 +737,21 @@ export default function StrategiesPage() {
       return 0;
     });
 
+  if (activeReportData) {
+    return (
+      <BacktestReport
+        strategy={activeReportData.strategy}
+        period={activeReportData.period}
+        onBack={() => setActiveReportData(null)}
+        onStartTrading={() => {
+          const strat = activeReportData.strategy;
+          setActiveReportData(null);
+          handleTrade(strat);
+        }}
+      />
+    );
+  }
+
   if (activeTradeStrategy) {
     return (
       <SmartTrading
@@ -1068,9 +1146,22 @@ export default function StrategiesPage() {
                       <div className="running-actions">
                         <button
                           className="btn-running-action btn-trades"
-                          onClick={() => {
+                          onClick={async () => {
                             setSelectedTradesStrategy(item);
                             setIsTradesModalOpen(true);
+                            if (item.instId) {
+                              try {
+                                const logRes = await fetchAlgoLog(item.instId);
+                                if (logRes.success && logRes.data?.Logs?.length > 0) {
+                                  setSelectedTradesStrategy(prev => ({
+                                    ...prev,
+                                    liveLogs: logRes.data.Logs
+                                  }));
+                                }
+                              } catch (e) {
+                                console.warn('[TradesAlgoLog] Error:', e);
+                              }
+                            }
                           }}
                         >
                           Trades
@@ -1097,16 +1188,62 @@ export default function StrategiesPage() {
                           </button>
                           {openRunningMenuId === item.id && (
                             <div className="running-more-menu" onClick={(e) => e.stopPropagation()}>
+                              <div
+                                className="running-menu-item"
+                                onClick={async () => {
+                                  setOpenRunningMenuId(null);
+                                  const isCurrentlyPaused = item.isPaused;
+                                  if (isCurrentlyPaused) {
+                                    if (item.instId) await resumeInstruction(item.instId);
+                                    setRunningStrategies(prev => prev.map(s => s.id === item.id ? { ...s, isPaused: false } : s));
+                                    showToast(`Resumed "${item.title}"`);
+                                  } else {
+                                    if (item.instId) await pauseInstruction(item.instId);
+                                    setRunningStrategies(prev => prev.map(s => s.id === item.id ? { ...s, isPaused: true } : s));
+                                    showToast(`Paused "${item.title}"`);
+                                  }
+                                }}
+                              >
+                                {item.isPaused ? 'Resume' : 'Pause'}
+                              </div>
+                              <div className="running-menu-divider" />
+                              <div
+                                className="running-menu-item"
+                                onClick={async () => {
+                                  setOpenRunningMenuId(null);
+                                  if (item.instId) {
+                                    await squareOffAndExitInstruction(item.instId);
+                                  }
+                                  showToast(`Square Off and Exit request sent for ${item.title}`);
+                                }}
+                              >
+                                Square Off & Exit
+                              </div>
+                              <div className="running-menu-divider" />
                               <div className="running-menu-item" onClick={() => handleCloneToSmartTrade(item, 'replicate')}>
                                 Replicate
                               </div>
                               <div className="running-menu-divider" />
                               <div
                                 className="running-menu-item"
-                                onClick={() => {
+                                onClick={async () => {
                                   setSelectedPositionStrategy(item);
                                   setIsPositionModalOpen(true);
                                   setOpenRunningMenuId(null);
+                                  // Call API 10: Fetch Positions
+                                  if (item.instId) {
+                                    try {
+                                      const res = await fetchPositions(item.instId);
+                                      if (res.success && res.positions?.length > 0) {
+                                        setSelectedPositionStrategy(prev => ({
+                                          ...prev,
+                                          positionsData: res.positions
+                                        }));
+                                      }
+                                    } catch (err) {
+                                      console.warn('[FetchPositions] Error:', err);
+                                    }
+                                  }
                                 }}
                               >
                                 Position
@@ -1620,7 +1757,56 @@ export default function StrategiesPage() {
                 </div>
 
                 <div className="trades-table-body">
-                  {selectedTradesStrategy.items && selectedTradesStrategy.items.length > 0 ? (
+                  {selectedTradesStrategy.liveLogs && selectedTradesStrategy.liveLogs.length > 0 ? (
+                    selectedTradesStrategy.liveLogs.map((log, index) => {
+                      const isBuy = (log.Event && log.Event.toLowerCase().includes('buy'));
+                      const isSell = (log.Event && log.Event.toLowerCase().includes('sell'));
+                      const actionText = isBuy ? 'BUY' : isSell ? 'SELL' : (log.Event || 'ORDER');
+                      const rateFormatted = (log.TradedRate || log.Rate || 0).toFixed(2);
+                      const qtyVal = log.TradedQty || log.Qty || 50;
+                      const dateStr = log.DateTime ? log.DateTime.replace('T', ' ').substring(0, 19) : selectedTradesStrategy.startTime;
+
+                      return (
+                        <div key={log.OrderRef || index} className="trades-table-row">
+                          <div className="trades-col-date">
+                            {dateStr}
+                          </div>
+
+                          <div className="trades-col-contract">
+                            <span className={`trades-action-badge ${isBuy ? 'buy' : isSell ? 'sell' : 'buy'}`}>
+                              {actionText}
+                            </span>
+                            <span className="trades-contract-name">
+                              {log.Description ? log.Description.substring(0, 32) : 'NIFTY OPTION'}
+                            </span>
+                            <span className="trades-contract-type">OPTION</span>
+                          </div>
+
+                          <div className="trades-col-qty">
+                            {`${qtyVal}/${qtyVal}`}
+                          </div>
+
+                          <div className="trades-col-price">
+                            {rateFormatted}
+                          </div>
+
+                          <div className="trades-col-trigger">
+                            {rateFormatted}
+                          </div>
+
+                          <div className="trades-col-status">
+                            <span className={`trades-status-tag ${log.RejectedQty > 0 ? 'rejected' : 'executed'}`}>
+                              {log.RejectedQty > 0 ? 'Rejected' : 'Executed'}
+                            </span>
+                          </div>
+
+                          <div className="trades-col-ref">
+                            {log.OrderRef || (12345678 + index).toString()}
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : selectedTradesStrategy.items && selectedTradesStrategy.items.length > 0 ? (
                     selectedTradesStrategy.items.map((tradeItem, index) => (
                       <div key={tradeItem.id || index} className="trades-table-row">
                         <div className="trades-col-date">
@@ -1710,8 +1896,17 @@ export default function StrategiesPage() {
               </button>
               <button
                 className="btn-stop-confirm"
-                onClick={() => {
+                onClick={async () => {
                   if (selectedStopStrategy) {
+                    // Call API 6: Stop Instruction
+                    if (selectedStopStrategy.instId) {
+                      try {
+                        await stopInstruction(selectedStopStrategy.instId);
+                      } catch (err) {
+                        console.warn('[StrategiesPage] Stop API call:', err);
+                      }
+                    }
+
                     const now = new Date();
                     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
                     const day = String(now.getDate()).padStart(2, '0');
@@ -1818,7 +2013,44 @@ export default function StrategiesPage() {
                 </div>
 
                 <div className="position-table-body">
-                  {selectedPositionStrategy.items && selectedPositionStrategy.items.length > 0 ? (
+                  {selectedPositionStrategy.positionsData && selectedPositionStrategy.positionsData.length > 0 ? (
+                    selectedPositionStrategy.positionsData.map((livePos, index) => {
+                      const isBuy = (livePos.BuySell === 'B' || livePos.BuySell === 'BUY');
+                      const contractTitle = livePos.ScripCode ? `NIFTY ${livePos.ScripCode} OPTION` : `NIFTY OPTION #${index + 1}`;
+                      const qtyFormatted = `${Math.abs(livePos.Qty || 50)}/${Math.abs(livePos.Qty || 50)}`;
+                      const lastPrice = (livePos.BuyAvgPrice || livePos.SellAvgPrice || livePos.EntryPrice || 0).toFixed(2);
+                      const unrealisedVal = (livePos.UnrealizedAmount !== undefined ? livePos.UnrealizedAmount : 0).toFixed(2);
+                      const realisedVal = (livePos.RealizedAmount !== undefined ? livePos.RealizedAmount : 0).toFixed(2);
+
+                      return (
+                        <div key={livePos.ScripCode || index} className="position-table-row">
+                          <div className="position-col-contract">
+                            <span className={`position-action-badge ${isBuy ? 'buy' : 'sell'}`}>
+                              {isBuy ? 'BUY' : 'SELL'}
+                            </span>
+                            <span className="position-contract-name">{contractTitle}</span>
+                            <span className="position-contract-type">OPTION</span>
+                          </div>
+
+                          <div className="position-col-qty">
+                            {qtyFormatted}
+                          </div>
+
+                          <div className="position-col-price">
+                            {lastPrice}
+                          </div>
+
+                          <div className={`position-col-unrealised ${parseFloat(unrealisedVal) < 0 ? 'text-red' : ''}`}>
+                            {unrealisedVal}
+                          </div>
+
+                          <div className={`position-col-realised ${parseFloat(realisedVal) < 0 ? 'text-red' : ''}`}>
+                            {realisedVal}
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : selectedPositionStrategy.items && selectedPositionStrategy.items.length > 0 ? (
                     selectedPositionStrategy.items.map((posItem, index) => (
                       <div key={posItem.id || index} className="position-table-row">
                         <div className="position-col-contract">
@@ -2194,10 +2426,13 @@ export default function StrategiesPage() {
                   disabled={!selectedReportPeriod}
                   onClick={() => {
                     if (!selectedReportPeriod) return;
-                    showToast(
-                      `Report generated for ${selectedReportPeriod} (${reportStrategy?.title || 'Nifty Theta'})`
-                    );
+                    const chosenPeriod = selectedReportPeriod;
+                    const strat = reportStrategy || selectedStrategy || defaultStrategies[1];
                     setIsViewReportModalOpen(false);
+                    setActiveReportData({
+                      strategy: strat,
+                      period: chosenPeriod
+                    });
                   }}
                 >
                   View Report

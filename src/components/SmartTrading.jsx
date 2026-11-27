@@ -6,7 +6,13 @@ import arrowIcon from '../../assets/Web/arrow.svg';
 import statusIcon from '../../assets/Web/status.svg';
 import chartSvg from '../../assets/Web/trade/chart.svg';
 import closeIcon from '../../assets/Web/close.svg';
+import BacktestReport from './BacktestReport';
 import { loadMastersScrips, searchMastersSymbols } from '../services/mastersService';
+import {
+  createThetaInstruction,
+  createThetaHedgeInstruction,
+  createSmartTradingInstruction
+} from '../services/researchAlgoService';
 
 const SAMPLE_SYMBOLS = [
   { id: 1, name: 'NIFTY 13 JAN 24000 CALL', type: 'Options', ltp: 1135.9 },
@@ -49,6 +55,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
   const [isKnowMoreModalOpen, setIsKnowMoreModalOpen] = useState(false);
   const [isViewReportModalOpen, setIsViewReportModalOpen] = useState(false);
   const [selectedReportPeriod, setSelectedReportPeriod] = useState(null);
+  const [activeReportData, setActiveReportData] = useState(null);
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [modalSearchQuery, setModalSearchQuery] = useState('');
@@ -236,7 +243,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
     }));
   };
 
-  const handleStartStrategy = () => {
+  const handleStartStrategy = async () => {
     setIsOrderConfirmModalOpen(false);
 
     const now = new Date();
@@ -250,6 +257,39 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
     const createdDateFormatted = `${now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${timeStr}`;
 
     if (isTheta) {
+      const isHedge = Boolean(
+        strategy?.id?.toLowerCase().includes('hedge') ||
+        strategy?.title?.toLowerCase().includes('hedge')
+      );
+
+      // Call API 1 or API 2 from ResearchAlgoAPI_Full.pdf
+      let apiResult = null;
+      try {
+        if (isHedge) {
+          apiResult = await createThetaHedgeInstruction({
+            lots: thetaLots || 1,
+            ulToken: 26000,
+            isecName: 'NIFTY'
+          });
+        } else {
+          apiResult = await createThetaInstruction({
+            lots: thetaLots || 1,
+            ulToken: 26000,
+            isecName: 'NIFTY'
+          });
+        }
+      } catch (err) {
+        console.warn('[SmartTrading] API call error:', err);
+      }
+
+      if (!apiResult?.success) {
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 4000);
+        return;
+      }
+
+      const assignedInstId = apiResult.instId;
+
       const thetaItems = [
         {
           id: 'theta-leg-1',
@@ -261,7 +301,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
           lotSize: 50,
           createdDate: createdDateFormatted,
           status: 'Executed',
-          refNo: '12345678'
+          refNo: String(assignedInstId)
         },
         {
           id: 'theta-leg-2',
@@ -273,18 +313,21 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
           lotSize: 50,
           createdDate: createdDateFormatted,
           status: 'Executed',
-          refNo: '12345679'
+          refNo: String(Number(assignedInstId) + 1)
         }
       ];
 
       const newRunningStrategy = {
-        id: 'run-' + Date.now(),
-        title: runName || strategy?.title || 'Nifty Theta',
+        id: 'run-' + assignedInstId,
+        instId: assignedInstId,
+        algoId: 10,
+        studyId: isHedge ? 2 : 1,
+        title: runName || strategy?.title || (isHedge ? 'Nifty Theta Hedge' : 'Nifty Theta'),
         startTime: `${dateStr} - ${timeStr}`,
         endTime: `${dateStr} - 03:30PM`,
-        tags: ['RESEARCH BACKED', 'INTRADAY'],
-        totalPnl: '₹1,000',
-        bookedPnl: '₹1,000',
+        tags: isHedge ? ['HEDGED', 'THETA DECAY'] : ['RESEARCH BACKED', 'INTRADAY'],
+        totalPnl: '₹0.00',
+        bookedPnl: '₹0.00',
         items: thetaItems,
         itemCount: thetaItems.length,
         lots: thetaLots,
@@ -302,14 +345,43 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
       return;
     }
 
+    // Call API 3 (Create Smart Trading)
+    let apiResult = null;
+    try {
+      apiResult = await createSmartTradingInstruction({
+        lots: 1,
+        stopLoss: maxLossEnabled ? maxLossValue : 500,
+        takeProfit: maxProfitEnabled ? maxProfitValue : 2000,
+        lockProfit: lockProfitEnabled ? lockProfitValue : 500,
+        lockTrigger: whenProfitEnabled ? whenProfitValue : 1000,
+        orderProperties: basketItems.map(item => ({
+          exch: 'NSE',
+          exchType: 'D',
+          symbol: 'NIFTY',
+          scripCode: item.scripCode || item.id,
+          qty: (item.lot || 1) * (item.lotSize || 75),
+          action: item.action,
+          orderType: 'Delivery'
+        }))
+      });
+    } catch (err) {
+      console.warn('[SmartTrading] Smart trade API call error:', err);
+    }
+
+    if (!apiResult?.success) {
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 4000);
+      return;
+    }
+
+    const assignedInstId = apiResult.instId;
+
     const itemsToStart = basketItems.length > 0 ? basketItems.map((item, idx) => ({
       ...item,
       createdDate: createdDateFormatted,
       status: 'Executed',
-      refNo: (12345678 + idx).toString()
-    })) : [
-      { id: 'def-1', name: 'NIFTY 23 April 22100 CE', action: 'BUY', ltp: 446.50, price: 446.50, lot: 1, createdDate: createdDateFormatted, status: 'Executed', refNo: '12345678' }
-    ];
+      refNo: String(Number(assignedInstId) + idx)
+    })) : [];
 
     const rawTitle = runName || strategy?.runName || strategy?.title || 'Smart Trading';
     const strategyTitle = rawTitle
@@ -323,7 +395,10 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
       .filter(t => !/multileg/i.test(t) && !/clone/i.test(t));
 
     const newRunningStrategy = {
-      id: 'run-' + Date.now(),
+      id: 'run-' + assignedInstId,
+      instId: assignedInstId,
+      algoId: 10,
+      studyId: 3,
       title: strategyTitle,
       startTime: `${dateStr} - ${timeStr}`,
       endTime: `${dateStr} - 03:30PM`,
@@ -357,6 +432,19 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
     const pool = mastersSymbols.length > 0 ? mastersSymbols : SAMPLE_SYMBOLS;
     return searchMastersSymbols(pool, modalSearchQuery, 80);
   }, [mastersSymbols, modalSearchQuery]);
+
+  if (activeReportData) {
+    return (
+      <BacktestReport
+        strategy={activeReportData.strategy}
+        period={activeReportData.period}
+        onBack={() => setActiveReportData(null)}
+        onStartTrading={() => {
+          setActiveReportData(null);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="smart-trading-page">
@@ -1479,9 +1567,12 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                   disabled={!selectedReportPeriod}
                   onClick={() => {
                     if (!selectedReportPeriod) return;
-                    setShowToast(true);
-                    setTimeout(() => setShowToast(false), 3000);
+                    const chosenPeriod = selectedReportPeriod;
                     setIsViewReportModalOpen(false);
+                    setActiveReportData({
+                      strategy: strategy,
+                      period: chosenPeriod
+                    });
                   }}
                 >
                   View Report

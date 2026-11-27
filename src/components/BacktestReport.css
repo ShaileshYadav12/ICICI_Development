@@ -1,0 +1,508 @@
+/* ========================================================
+   Backtest Report Page Styles
+   Layout matching Figma specifications:
+   - Flow: Vertical
+   - Width: Fill (max 1350px)
+   - Height: Fill (min 938px)
+   - Radius: 8px
+   - Padding: 16px
+   - Gap: 28px
+   - Color: Base surface #FFFFFF / Dark theme #1E2230
+   ======================================================== */
+
+.backtest-report-page {
+  width: 100%;
+  max-width: 1382px;
+  margin: 0 auto;
+  padding: 16px 20px;
+  background-color: transparent;
+  box-sizing: border-box;
+}
+
+.backtest-report-container {
+  width: 100%;
+  max-width: 1350px;
+  min-height: 938px;
+  background-color: #FFFFFF;
+  border: 1px solid #DCDCDC;
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  box-sizing: border-box;
+}
+
+/* Header Row */
+.backtest-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.backtest-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.backtest-back-btn {
+  background: none;
+  border: none;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 4px;
+  color: #1E293B;
+  transition: background-color 0.15s ease;
+}
+
+.backtest-back-btn:hover {
+  background-color: #F1F5F9;
+}
+
+.backtest-title {
+  font-family: 'Mulish', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  color: #1E2230;
+  margin: 0;
+}
+
+.backtest-start-trading-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #E3530F;
+  color: #FFFFFF;
+  font-family: 'Mulish', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  height: 40px;
+  padding: 0 24px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.backtest-start-trading-btn:hover {
+  background-color: #d04e06;
+}
+
+.backtest-start-trading-btn:active {
+  transform: scale(0.98);
+}
+
+/* Sections */
+.backtest-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.backtest-section-title {
+  font-family: 'Mulish', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1E2230;
+  margin: 0;
+}
+
+/* Section 1: Parameters Card */
+.backtest-params-card {
+  width: 100%;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 16px 24px;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1.2fr 1fr 1fr;
+  align-items: center;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.param-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.param-item-label {
+  font-family: 'Mulish', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+.param-item-value {
+  font-family: 'Mulish', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1E2230;
+  white-space: nowrap;
+}
+
+.param-period-wrapper {
+  display: flex;
+  align-items: center;
+}
+
+.param-period-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.param-edit-icon {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.period-select-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.period-tag-btn {
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+}
+
+.period-tag-btn.active {
+  background: #E3530F;
+  border-color: #E3530F;
+  color: #FFFFFF;
+}
+
+/* Section 2: Backtest Result Header */
+.backtest-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.backtest-download-btn {
+  background: none;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #E3530F;
+  font-family: 'Mulish', sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 0.15s ease;
+}
+
+.backtest-download-btn:hover {
+  background-color: #FFF3ED;
+}
+
+/* 6 Stats Metric Cards Grid */
+.backtest-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px;
+  width: 100%;
+}
+
+.stat-card {
+  background-color: #FFF5F0;
+  border-radius: 6px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+}
+
+.stat-card-label {
+  font-family: 'Mulish', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+.stat-card-value {
+  font-family: 'Mulish', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1E2230;
+}
+
+/* Section 3: Performance & Benchmark Chart Card */
+.backtest-chart-card {
+  width: 100%;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.chart-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.chart-pnl-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart-pnl-amount {
+  font-family: 'Mulish', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1E2230;
+  margin: 0;
+}
+
+.chart-pnl-dates {
+  font-family: 'Mulish', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+.chart-legend-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.legend-label {
+  font-family: 'Mulish', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legend-dot.dot-gray {
+  background-color: #64748B;
+}
+
+.legend-dot.dot-orange {
+  background-color: #E3530F;
+}
+
+/* Chart Canvas & Labels */
+.chart-canvas-wrapper {
+  position: relative;
+  width: 100%;
+  height: 380px;
+  margin-top: 10px;
+}
+
+.backtest-chart-svg {
+  width: 100%;
+  height: 320px;
+  overflow: visible;
+}
+
+.chart-grid-line {
+  stroke: #F1F5F9;
+  stroke-width: 1;
+}
+
+.chart-baseline {
+  stroke: #E2E8F0;
+  stroke-width: 1;
+}
+
+.chart-y-axis {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  height: 275px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.chart-y-label {
+  font-family: 'Mulish', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+.chart-x-axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 50px;
+  padding-right: 15px;
+  margin-top: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.chart-x-label {
+  font-family: 'Mulish', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+/* ========================================================
+   DARK THEME OVERRIDES (#1E2230)
+   ======================================================== */
+.dark-theme .backtest-report-container {
+  background-color: #1E2230 !important;
+  border-color: #2B3145 !important;
+}
+
+.dark-theme .backtest-back-btn {
+  color: #FFFFFF !important;
+}
+
+.dark-theme .backtest-back-btn:hover {
+  background-color: #252A3B !important;
+}
+
+.dark-theme .backtest-title {
+  color: #FFFFFF !important;
+}
+
+.dark-theme .backtest-section-title {
+  color: #FFFFFF !important;
+}
+
+.dark-theme .backtest-params-card {
+  background-color: #1E2230 !important;
+  border-color: #2B3145 !important;
+}
+
+.dark-theme .param-item-label {
+  color: #94A3B8 !important;
+}
+
+.dark-theme .param-item-value {
+  color: #FFFFFF !important;
+}
+
+.dark-theme .backtest-download-btn {
+  color: #FF7A38 !important;
+}
+
+.dark-theme .backtest-download-btn:hover {
+  background-color: #252A3B !important;
+}
+
+.dark-theme .stat-card {
+  background-color: #252A3B !important;
+  border: 1px solid #2B3145 !important;
+}
+
+.dark-theme .stat-card-label {
+  color: #94A3B8 !important;
+}
+
+.dark-theme .stat-card-value {
+  color: #FFFFFF !important;
+}
+
+.dark-theme .backtest-chart-card {
+  background-color: #1E2230 !important;
+  border-color: #2B3145 !important;
+}
+
+.dark-theme .chart-pnl-amount {
+  color: #FFFFFF !important;
+}
+
+.dark-theme .chart-pnl-dates,
+.dark-theme .legend-label,
+.dark-theme .chart-y-label,
+.dark-theme .chart-x-label {
+  color: #94A3B8 !important;
+}
+
+.dark-theme .chart-grid-line {
+  stroke: #2B3145 !important;
+}
+
+.dark-theme .chart-baseline {
+  stroke: #3D4560 !important;
+}
+
+.dark-theme .period-tag-btn {
+  background: #252A3B !important;
+  border-color: #3D4560 !important;
+  color: #FFFFFF !important;
+}
+
+.dark-theme .period-tag-btn.active {
+  background: #E3530F !important;
+  border-color: #E3530F !important;
+  color: #FFFFFF !important;
+}
+
+/* Responsive adjustments */
+@media (max-width: 992px) {
+  .backtest-params-card {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .backtest-stats-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .backtest-params-card {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .backtest-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .chart-canvas-wrapper {
+    overflow-x: auto;
+  }
+}
+
