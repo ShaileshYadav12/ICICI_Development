@@ -52,7 +52,7 @@ export default function StrategyCard({ strategy, onTrade, onNiftyThetaTrade, onK
         <div className="strategy-card__list-header">
           <div className="strategy-card__list-header-left">
             <div className="strategy-card__avatar">
-              {strategy.icon || strategy.title.charAt(0)}
+              {strategy.title ? strategy.title.charAt(0).toUpperCase() : (strategy.icon || 'S')}
             </div>
             <h3 className="strategy-card__title">{strategy.title}</h3>
             
@@ -151,7 +151,7 @@ export default function StrategyCard({ strategy, onTrade, onNiftyThetaTrade, onK
         <div className="strategy-card__header">
           <div className="strategy-card__title-container">
             <div className="strategy-card__avatar">
-              {strategy.icon || strategy.title.charAt(0)}
+              {strategy.title ? strategy.title.charAt(0).toUpperCase() : (strategy.icon || 'S')}
             </div>
             <h3 className="strategy-card__title">{strategy.title}</h3>
           </div>

@@ -32,13 +32,13 @@
 }
 
 .strategy-card__avatar {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
   background-color: var(--primary-orange-light);
-  border: 1px solid var(--primary-orange-border);
+  border: none;
   color: var(--primary-orange);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -48,10 +48,10 @@
 
 .strategy-card__title {
   font-family: 'Mulish', sans-serif;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
   color: #353535;
-  line-height: 100%;
+  line-height: 22px;
   letter-spacing: 0;
 }
 
@@ -71,12 +71,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.15s ease, opacity 0.15s ease;
+  transition: opacity 0.15s ease;
 }
 
 .strategy-card__icon-btn:hover {
-  transform: scale(1.1);
-  opacity: 0.9;
+  opacity: 0.85;
 }
 
 .strategy-card__icon-btn.is-active {
@@ -99,8 +98,9 @@
   line-height: 100%;
   letter-spacing: 0%;
   vertical-align: middle;
-  padding: 3px 6px;
-  border-radius: var(--radius-tag);
+  padding: 4px 7px;
+  border-radius: 4px;
+  border: none;
   text-transform: uppercase;
   white-space: nowrap;
   display: inline-flex;
@@ -108,15 +108,15 @@
 }
 
 .strategy-tag--orange {
-  background-color: var(--primary-orange-light);
-  color: var(--primary-orange);
-  border: 1px solid var(--primary-orange-border);
+  background-color: #FDF1EC;
+  color: #E3530F;
+  border: none;
 }
 
 .strategy-tag--default {
-  background-color: #f1f3f5;
-  color: #6c757d;
-  border: 1px solid #e9ecef;
+  background-color: #F1F3F5;
+  color: #666666;
+  border: none;
 }
 
 /* Description */
@@ -142,11 +142,12 @@
   padding: 0;
   margin-left: 4px;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .strategy-card__know-more:hover {
-  text-decoration: underline;
-  color: #d04e06;
+  text-decoration: none;
+  color: #E3530F;
 }
 
 /* Bottom Footer */
@@ -188,18 +189,19 @@
   border: none;
   width: 65px;
   height: 31px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.2s ease, transform 0.1s ease;
+  transition: opacity 0.15s ease, transform 0.1s ease;
 }
 
 .strategy-card__trade-btn:hover {
-  background-color: #d04e06;
+  background-color: #E3530F;
+  opacity: 0.92;
 }
 
 .strategy-card__trade-btn:active {
@@ -273,8 +275,17 @@
 .strategy-card__amount-container--list {
   display: flex;
   flex-direction: row;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.strategy-card__amount-container--list .strategy-card__amount-label {
+  margin-bottom: 0;
+  line-height: 20px;
+}
+
+.strategy-card__amount-container--list .strategy-card__amount-value {
+  line-height: 20px;
 }
 
 @media (max-width: 768px) {

@@ -41,12 +41,36 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
   // Theta specific state
   const isTheta = Boolean(strategy?.id?.toLowerCase().includes('theta') || strategy?.title?.toLowerCase().includes('theta'));
   const [thetaLots, setThetaLots] = useState(1);
-  const [takeProfit, setTakeProfit] = useState('');
-  const [stoploss, setStoploss] = useState('');
+  const [takeProfit, setTakeProfit] = useState(() => (strategy?.takeProfit ? String(strategy.takeProfit) : '1000'));
+  const [stoploss, setStoploss] = useState(() => (strategy?.stoploss ? String(strategy.stoploss) : '500'));
 
-  // Run name state
-  const [runName, setRunName] = useState(() => strategy?.runName || '');
+  // Run / Bot name state (live-style add, edit, save, cancel, clear)
+  const [runName, setRunName] = useState(() => strategy?.botName || strategy?.runName || '');
+  const [draftRunName, setDraftRunName] = useState('');
   const [isEditingRunName, setIsEditingRunName] = useState(false);
+
+  const startEditingRunName = () => {
+    setDraftRunName(runName || '');
+    setIsEditingRunName(true);
+  };
+
+  const saveRunName = () => {
+    const cleaned = draftRunName.trim().slice(0, 30);
+    setRunName(cleaned);
+    setIsEditingRunName(false);
+  };
+
+  const cancelRunName = () => {
+    setDraftRunName(runName || '');
+    setIsEditingRunName(false);
+  };
+
+  const clearRunName = (e) => {
+    e.stopPropagation();
+    setRunName('');
+    setDraftRunName('');
+    setIsEditingRunName(false);
+  };
 
   // Modal State & Multi-selection
   const [isSymbolModalOpen, setIsSymbolModalOpen] = useState(false);
@@ -54,12 +78,57 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
   const [isThetaOrderConfirmModalOpen, setIsThetaOrderConfirmModalOpen] = useState(false);
   const [isKnowMoreModalOpen, setIsKnowMoreModalOpen] = useState(false);
   const [isViewReportModalOpen, setIsViewReportModalOpen] = useState(false);
+  const [videoModal, setVideoModal] = useState({ isOpen: false, title: '', url: '' });
   const [selectedReportPeriod, setSelectedReportPeriod] = useState(null);
   const [activeReportData, setActiveReportData] = useState(null);
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [modalSearchQuery, setModalSearchQuery] = useState('');
   const [selectedSymbolIds, setSelectedSymbolIds] = useState([]);
+
+  const getYoutubeEmbedUrl = (url) => {
+    if (!url) return '';
+    if (url.includes('/embed/')) return url.includes('?') ? `${url}&autoplay=1` : `${url}?autoplay=1`;
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+    const match = String(url).match(regExp);
+    const videoId = (match && match[2].length === 11) ? match[2] : null;
+    return videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0` : url;
+  };
+
+  const handleOpenVideo = () => {
+    setIsKnowMoreModalOpen(false);
+    const defaultUrl = isTheta
+      ? 'https://www.youtube.com/watch?v=Yo2U89a-0D4'
+      : 'https://www.youtube.com/watch?v=D2-JUtHHGeM';
+    setVideoModal({
+      isOpen: true,
+      title: `${strategy?.title || (isTheta ? 'Nifty Theta' : 'Smart Trading')} - Video Tutorial`,
+      url: strategy?.videoUrl || defaultUrl
+    });
+  };
+
+  // Close open popups on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (videoModal.isOpen) setVideoModal({ isOpen: false, title: '', url: '' });
+        if (isSymbolModalOpen) setIsSymbolModalOpen(false);
+        if (isOrderConfirmModalOpen) setIsOrderConfirmModalOpen(false);
+        if (isThetaOrderConfirmModalOpen) setIsThetaOrderConfirmModalOpen(false);
+        if (isKnowMoreModalOpen) setIsKnowMoreModalOpen(false);
+        if (isViewReportModalOpen) setIsViewReportModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    videoModal.isOpen,
+    isSymbolModalOpen,
+    isOrderConfirmModalOpen,
+    isThetaOrderConfirmModalOpen,
+    isKnowMoreModalOpen,
+    isViewReportModalOpen
+  ]);
 
   // Masters.mf database state (OFISType = 2)
   const [mastersSymbols, setMastersSymbols] = useState([]);
@@ -290,6 +359,16 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
 
       const assignedInstId = apiResult.instId;
 
+      if (runName && assignedInstId) {
+        try {
+          const savedMap = JSON.parse(localStorage.getItem('algo_bot_names') || '{}');
+          savedMap[assignedInstId] = runName;
+          localStorage.setItem('algo_bot_names', JSON.stringify(savedMap));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+
       const thetaItems = [
         {
           id: 'theta-leg-1',
@@ -317,12 +396,15 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
         }
       ];
 
+      const baseThetaTitle = strategy?.title || (isHedge ? 'Nifty Theta Hedge' : 'Nifty Theta');
       const newRunningStrategy = {
         id: 'run-' + assignedInstId,
         instId: assignedInstId,
         algoId: 10,
         studyId: isHedge ? 2 : 1,
-        title: runName || strategy?.title || (isHedge ? 'Nifty Theta Hedge' : 'Nifty Theta'),
+        strategyName: baseThetaTitle,
+        botName: runName || '',
+        title: baseThetaTitle,
         startTime: `${dateStr} - ${timeStr}`,
         endTime: `${dateStr} - 03:30PM`,
         tags: isHedge ? ['HEDGED', 'THETA DECAY'] : ['RESEARCH BACKED', 'INTRADAY'],
@@ -376,6 +458,16 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
 
     const assignedInstId = apiResult.instId;
 
+    if (runName && assignedInstId) {
+      try {
+        const savedMap = JSON.parse(localStorage.getItem('algo_bot_names') || '{}');
+        savedMap[assignedInstId] = runName;
+        localStorage.setItem('algo_bot_names', JSON.stringify(savedMap));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
     const itemsToStart = basketItems.length > 0 ? basketItems.map((item, idx) => ({
       ...item,
       createdDate: createdDateFormatted,
@@ -383,8 +475,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
       refNo: String(Number(assignedInstId) + idx)
     })) : [];
 
-    const rawTitle = runName || strategy?.runName || strategy?.title || 'Smart Trading';
-    const strategyTitle = rawTitle
+    const baseSmartTitle = (strategy?.title || 'Smart Trading')
       .replace(/\s*-\s*MultiLeg/gi, '')
       .replace(/\s*MultiLeg/gi, '')
       .replace(/\s*\(Clone\)/gi, '')
@@ -399,7 +490,9 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
       instId: assignedInstId,
       algoId: 10,
       studyId: 3,
-      title: strategyTitle,
+      strategyName: baseSmartTitle,
+      botName: runName || strategy?.runName || '',
+      title: baseSmartTitle,
       startTime: `${dateStr} - ${timeStr}`,
       endTime: `${dateStr} - 03:30PM`,
       tags: cleanTags.length > 0 ? cleanTags.slice(0, 2) : ['LOCK PROFIT & TRAIL', 'INTRADAY'],
@@ -455,9 +548,10 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
           <div className="smart-toast-notification">
             <img src={statusIcon} alt="status" className="toast-status-icon" />
             <div className="toast-text-content">
-              <span>Your order for {isTheta ? 'Nifty Theta' : 'Smart Trade'} has been placed</span>
-              <span>successfully. To know more visit your Running</span>
-              <span>Strategy</span>
+              <span>
+                Your order for {isTheta ? (strategy?.title || 'Nifty Theta') : 'Smart Trade'} has been placed successfully. To{' '}
+                <span className="toast-know-more-link">know more</span> visit your Running Strategy
+              </span>
             </div>
           </div>
         )}
@@ -473,31 +567,67 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                 </button>
                 <h1 className="header-title theta-title">{strategy?.title || 'Nifty Theta'}</h1>
                 {isEditingRunName ? (
-                  <input
-                    type="text"
-                    className="run-name-input theta-run-input"
-                    value={runName}
-                    onChange={(e) => setRunName(e.target.value)}
-                    onBlur={() => setIsEditingRunName(false)}
-                    onKeyDown={(e) => e.key === 'Enter' && setIsEditingRunName(false)}
-                    autoFocus
-                  />
+                  <div className="bot-name-editor">
+                    <input
+                      type="text"
+                      className="run-name-input theta-run-input"
+                      placeholder="Enter bot name"
+                      maxLength={30}
+                      value={draftRunName}
+                      onChange={(e) => setDraftRunName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveRunName();
+                        if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          cancelRunName();
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className="bot-name-action-btn bot-name-save-btn"
+                      onClick={saveRunName}
+                      title="Save bot name"
+                      aria-label="Save bot name"
+                    >
+                      ✓
+                    </button>
+                    <button
+                      type="button"
+                      className="bot-name-action-btn bot-name-cancel-btn"
+                      onClick={cancelRunName}
+                      title="Cancel"
+                      aria-label="Cancel"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 ) : runName ? (
                   <span
-                    className="run-name-display theta-run-name"
-                    onClick={() => setIsEditingRunName(true)}
-                    title="Click to edit run name"
+                    className="bot-name-chip"
+                    onClick={startEditingRunName}
+                    title="Click to edit bot name"
                   >
-                    {runName}
+                    <span className="bot-name-chip-text">{runName}</span>
+                    <svg className="bot-name-edit-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M11.333 2.00004C11.5081 1.82494 11.716 1.68605 11.9447 1.59129C12.1735 1.49653 12.4187 1.44775 12.6663 1.44775C12.914 1.44775 13.1592 1.49653 13.3879 1.59129C13.6167 1.68605 13.8246 1.82494 13.9997 2.00004C14.1748 2.17513 14.3137 2.383 14.4084 2.61178C14.5032 2.84055 14.552 3.08575 14.552 3.33337C14.552 3.58099 14.5032 3.82619 14.4084 4.05497C14.3137 4.28374 14.1748 4.49161 13.9997 4.66671L4.99967 13.6667L1.33301 14.6667L2.33301 11L11.333 2.00004Z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <button
+                      type="button"
+                      className="bot-name-clear-btn"
+                      onClick={clearRunName}
+                      title="Remove bot name"
+                      aria-label="Remove bot name"
+                    >
+                      ✕
+                    </button>
                   </span>
                 ) : (
                   <button
                     className="add-run-name-btn theta-add-run-name"
                     id="theta-add-run-name-btn"
-                    onClick={() => {
-                      setRunName('Nifty Theta Run 1');
-                      setIsEditingRunName(true);
-                    }}
+                    onClick={startEditingRunName}
                   >
                     Add run name
                   </button>
@@ -505,7 +635,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
               </div>
 
               <div className="header-right">
-                <button className="header-icon-btn theta-play-btn" id="theta-play-btn" title="Play Video" aria-label="Play Video">
+                <button className="header-icon-btn theta-play-btn" id="theta-play-btn" onClick={handleOpenVideo} title="Play Video" aria-label="Play Video">
                   <svg width="15" height="18" viewBox="0 0 15 18" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M1.5 2.2C1.5 1.2 2.6 0.6 3.5 1.1L13.1 7.4C13.9 7.9 13.9 9.1 13.1 9.6L3.5 15.9C2.6 16.4 1.5 15.8 1.5 14.8V2.2Z" stroke="#E3530F" strokeWidth="1.6" strokeLinejoin="round" />
                   </svg>
@@ -527,7 +657,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
             {/* Tags Row */}
             <div className="smart-trading-tags theta-tags">
               <span className="strategy-tag strategy-tag--orange theta-tag-orange">RESEARCH BACKED</span>
-              <span className="strategy-tag strategy-tag--default theta-tag-default">THETH DECAY</span>
+              <span className="strategy-tag strategy-tag--default theta-tag-default">THETA DECAY</span>
               <span className="strategy-tag strategy-tag--default theta-tag-default">FIXED STOPLOSS</span>
             </div>
 
@@ -542,10 +672,12 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
               <div className="theta-field-col">
                 <label className="theta-field-label">
                   Lots
-                  <svg className="theta-info-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="8" cy="8" r="7" stroke="#767676" strokeWidth="1.2" />
-                    <path d="M8 7V11.5M8 4.75V5" stroke="#767676" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>
+                  <span className="info-icon-wrap" title="Number of lots to trade in this strategy">
+                    <svg className="theta-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
+                      <path d="M8 7.2V11.2M8 4.8V5.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                  </span>
                 </label>
                 <div className="basket-stepper-box theta-stepper">
                   <button className="stepper-btn" onClick={() => setThetaLots(prev => Math.max(1, (parseInt(prev) || 1) - 1))}>—</button>
@@ -569,10 +701,12 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
               <div className="theta-field-col">
                 <label className="theta-field-label">
                   Take Profit
-                  <svg className="theta-info-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="8" cy="8" r="7" stroke="#767676" strokeWidth="1.2" />
-                    <path d="M8 7V11.5M8 4.75V5" stroke="#767676" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>
+                  <span className="info-icon-wrap" title="Target profit amount at which strategy will auto-exit">
+                    <svg className="theta-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
+                      <path d="M8 7.2V11.2M8 4.8V5.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                  </span>
                 </label>
                 <div className="basket-stepper-box theta-stepper">
                   <button className="stepper-btn" onClick={() => setTakeProfit(prev => (prev === '' || parseInt(prev) <= 0 ? '' : String(Math.max(0, parseInt(prev) - 100))))}>—</button>
@@ -591,10 +725,12 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
               <div className="theta-field-col">
                 <label className="theta-field-label">
                   Stoploss
-                  <svg className="theta-info-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="8" cy="8" r="7" stroke="#767676" strokeWidth="1.2" />
-                    <path d="M8 7V11.5M8 4.75V5" stroke="#767676" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>
+                  <span className="info-icon-wrap" title="Maximum loss limit at which strategy will auto-exit">
+                    <svg className="theta-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
+                      <path d="M8 7.2V11.2M8 4.8V5.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                  </span>
                 </label>
                 <div className="basket-stepper-box theta-stepper">
                   <button className="stepper-btn" onClick={() => setStoploss(prev => (prev === '' || parseInt(prev) <= 0 ? '' : String(Math.max(0, parseInt(prev) - 50))))}>—</button>
@@ -622,30 +758,66 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                 </button>
                 <h1 className="header-title">Smart Trade</h1>
                 {isEditingRunName ? (
-                  <input
-                    type="text"
-                    className="run-name-input"
-                    value={runName}
-                    onChange={(e) => setRunName(e.target.value)}
-                    onBlur={() => setIsEditingRunName(false)}
-                    onKeyDown={(e) => e.key === 'Enter' && setIsEditingRunName(false)}
-                    autoFocus
-                  />
+                  <div className="bot-name-editor">
+                    <input
+                      type="text"
+                      className="run-name-input"
+                      placeholder="Enter bot name"
+                      maxLength={30}
+                      value={draftRunName}
+                      onChange={(e) => setDraftRunName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveRunName();
+                        if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          cancelRunName();
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className="bot-name-action-btn bot-name-save-btn"
+                      onClick={saveRunName}
+                      title="Save bot name"
+                      aria-label="Save bot name"
+                    >
+                      ✓
+                    </button>
+                    <button
+                      type="button"
+                      className="bot-name-action-btn bot-name-cancel-btn"
+                      onClick={cancelRunName}
+                      title="Cancel"
+                      aria-label="Cancel"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 ) : runName ? (
                   <span
-                    className="run-name-display"
-                    onClick={() => setIsEditingRunName(true)}
-                    title="Click to edit run name"
+                    className="bot-name-chip"
+                    onClick={startEditingRunName}
+                    title="Click to edit bot name"
                   >
-                    {runName}
+                    <span className="bot-name-chip-text">{runName}</span>
+                    <svg className="bot-name-edit-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M11.333 2.00004C11.5081 1.82494 11.716 1.68605 11.9447 1.59129C12.1735 1.49653 12.4187 1.44775 12.6663 1.44775C12.914 1.44775 13.1592 1.49653 13.3879 1.59129C13.6167 1.68605 13.8246 1.82494 13.9997 2.00004C14.1748 2.17513 14.3137 2.383 14.4084 2.61178C14.5032 2.84055 14.552 3.08575 14.552 3.33337C14.552 3.58099 14.5032 3.82619 14.4084 4.05497C14.3137 4.28374 14.1748 4.49161 13.9997 4.66671L4.99967 13.6667L1.33301 14.6667L2.33301 11L11.333 2.00004Z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <button
+                      type="button"
+                      className="bot-name-clear-btn"
+                      onClick={clearRunName}
+                      title="Remove bot name"
+                      aria-label="Remove bot name"
+                    >
+                      ✕
+                    </button>
                   </span>
                 ) : (
                   <button
                     className="add-run-name-btn"
-                    onClick={() => {
-                      setRunName('Smart Trade Run 1');
-                      setIsEditingRunName(true);
-                    }}
+                    onClick={startEditingRunName}
                   >
                     Add run name
                   </button>
@@ -653,7 +825,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
               </div>
 
               <div className="header-right">
-                <button className="header-icon-btn" title="Play Video" aria-label="Play Video">
+                <button className="header-icon-btn" onClick={handleOpenVideo} title="Play Video" aria-label="Play Video">
                   <svg width="14" height="18" viewBox="0 0 14 18" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M0.75 15.2108V2.28867C0.75 0.947598 2.66217 0.250658 3.83794 1.16319L12.1628 7.62428C12.9457 8.23192 12.9457 9.26759 12.1628 9.87523L3.83793 16.3363C2.66217 17.2489 0.75 16.5519 0.75 15.2108Z" stroke="#E3530F" strokeWidth="1.5" />
                   </svg>
@@ -954,30 +1126,36 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
             <div className="margin-column">
               <span className="margin-label">
                 Max. Margin
-                <svg className="theta-info-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <circle cx="8" cy="8" r="7" stroke="#767676" strokeWidth="1.2" />
-                  <path d="M8 7V11.5M8 4.75V5" stroke="#767676" strokeWidth="1.4" strokeLinecap="round" />
-                </svg>
+                <span className="info-icon-wrap" title="Maximum margin required for this strategy">
+                  <svg className="theta-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
+                    <path d="M8 7.2V11.2M8 4.8V5.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </span>
               </span>
               <span className="margin-value">₹5,00,000</span>
             </div>
             <div className="margin-column">
               <span className="margin-label">
                 Initial Margin
-                <svg className="theta-info-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <circle cx="8" cy="8" r="7" stroke="#767676" strokeWidth="1.2" />
-                  <path d="M8 7V11.5M8 4.75V5" stroke="#767676" strokeWidth="1.4" strokeLinecap="round" />
-                </svg>
+                <span className="info-icon-wrap" title="Initial margin required to start execution">
+                  <svg className="theta-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
+                    <path d="M8 7.2V11.2M8 4.8V5.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </span>
               </span>
               <span className="margin-value">₹3794.50</span>
             </div>
             <div className="margin-column">
               <span className="margin-label">
                 Available Limit
-                <svg className="theta-info-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <circle cx="8" cy="8" r="7" stroke="#767676" strokeWidth="1.2" />
-                  <path d="M8 7V11.5M8 4.75V5" stroke="#767676" strokeWidth="1.4" strokeLinecap="round" />
-                </svg>
+                <span className="info-icon-wrap" title="Current available margin limit in your account">
+                  <svg className="theta-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.4" />
+                    <path d="M8 7.2V11.2M8 4.8V5.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </span>
               </span>
               <span className="margin-value">₹5600.00</span>
             </div>
@@ -1006,7 +1184,9 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
             <div className="symbol-modal-header">
               <h2 className="symbol-modal-title">Symbol Selection</h2>
               <button className="symbol-modal-close" onClick={closeSymbolModal} aria-label="Close">
-                ✕
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
@@ -1088,13 +1268,18 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
             <div className="confirm-modal-header">
               <h2 className="confirm-modal-title">Order Confirmation</h2>
               <button className="confirm-modal-close" onClick={() => setIsOrderConfirmModalOpen(false)} aria-label="Close">
-                ✕
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
             {/* Modal Body */}
             <div className="confirm-modal-body">
-              <h3 className="confirm-section-title">Smart Trading</h3>
+              <div className="confirm-title-row">
+                <h3 className="confirm-section-title">Smart Trading</h3>
+                {runName && <span className="confirm-bot-name-badge">{runName}</span>}
+              </div>
 
               {/* Confirmation Table */}
               <div className="confirm-table-container">
@@ -1268,13 +1453,18 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                 onClick={() => setIsThetaOrderConfirmModalOpen(false)}
                 aria-label="Close"
               >
-                ✕
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
             {/* Modal Body */}
             <div className="theta-confirm-modal-body">
-              <h3 className="theta-confirm-strategy-title">Nifty Theta</h3>
+              <div className="confirm-title-row">
+                <h3 className="theta-confirm-strategy-title">{strategy?.title || 'Nifty Theta'}</h3>
+                {runName && <span className="confirm-bot-name-badge">{runName}</span>}
+              </div>
 
               {/* 2x3 Grid */}
               <div className="theta-confirm-grid">
@@ -1381,7 +1571,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
               <div className="modal-header-actions">
                 <button
                   className="play-video-btn"
-                  onClick={() => alert(`Playing video for ${strategy?.title || (isTheta ? 'Nifty Theta' : 'Smart Trading')}`)}
+                  onClick={handleOpenVideo}
                 >
                   <svg width="16" height="16" viewBox="0 0 14 18" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M0.75 15.2108V2.28867C0.75 0.947598 2.66217 0.250658 3.83794 1.16319L12.1628 7.62428C12.9457 8.23192 12.9457 9.26759 12.1628 9.87523L3.83793 16.3363C2.66217 17.2489 0.75 16.5519 0.75 15.2108Z" stroke="#E3530F" strokeWidth="1.5" />
@@ -1390,7 +1580,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                 </button>
                 <button className="modal-close-btn" onClick={() => setIsKnowMoreModalOpen(false)} title="Close" aria-label="Close">
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="#353535" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </button>
               </div>
@@ -1499,11 +1689,8 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                 </button>
               ) : (
                 <>
-                  <button className="modal-btn-cancel" onClick={() => setIsKnowMoreModalOpen(false)}>
-                    Cancel
-                  </button>
                   <button
-                    className="modal-btn-test"
+                    className="modal-btn-cancel"
                     onClick={() => {
                       setIsKnowMoreModalOpen(false);
                       setSelectedReportPeriod(null);
@@ -1513,6 +1700,12 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                     }}
                   >
                     Test Strategy
+                  </button>
+                  <button
+                    className="modal-btn-trade"
+                    onClick={() => setIsKnowMoreModalOpen(false)}
+                  >
+                    Trade
                   </button>
                 </>
               )}
@@ -1533,7 +1726,9 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                 title="Close"
                 aria-label="Close"
               >
-                <img src={closeIcon} alt="Close" width="16" height="16" />
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
@@ -1541,9 +1736,7 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
               <p className="view-report-desc">
                 Please select the time period for which you want to see the{' '}
                 <span className="view-report-target">
-                  {strategy?.title
-                    ? (strategy.title.toLowerCase().includes('theta') ? 'Nifty Thetha report.' : `${strategy.title} report.`)
-                    : 'Nifty Thetha report.'}
+                  {strategy?.title ? `${strategy.title} report.` : 'Nifty Theta report.'}
                 </span>
               </p>
 
@@ -1577,6 +1770,39 @@ export default function SmartTrading({ strategy, onBack, onStartSuccess }) {
                 >
                   View Report
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Video Tutorial Modal */}
+      {videoModal.isOpen && (
+        <div className="modal-overlay video-modal-overlay" onClick={() => setVideoModal({ isOpen: false, title: '', url: '' })}>
+          <div className="modal-container video-iframe-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header video-modal-header">
+              <div className="video-modal-title-wrap">
+                <div className="video-modal-icon-badge">
+                  <svg width="14" height="16" viewBox="0 0 14 18" fill="#E3530F" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M0.75 15.2108V2.28867C0.75 0.947598 2.66217 0.250658 3.83794 1.16319L12.1628 7.62428C12.9457 8.23192 12.9457 9.26759 12.1628 9.87523L3.83793 16.3363C2.66217 17.2489 0.75 16.5519 0.75 15.2108Z" fill="#E3530F" />
+                  </svg>
+                </div>
+                <h3 className="modal-title video-modal-title">{videoModal.title}</h3>
+              </div>
+              <button className="modal-close-btn" onClick={() => setVideoModal({ isOpen: false, title: '', url: '' })} title="Close" aria-label="Close">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
+            <div className="video-iframe-body">
+              <div className="video-iframe-wrapper">
+                <iframe
+                  src={getYoutubeEmbedUrl(videoModal.url)}
+                  title={videoModal.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
               </div>
             </div>
           </div>

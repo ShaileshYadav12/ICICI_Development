@@ -70,7 +70,7 @@ const defaultStrategies = [
   {
     id: 'nifty-theta',
     title: 'Nifty Theta',
-    icon: 'B',
+    icon: 'N',
     exchange: 'NSE',
     type: 'Expiry Trading',
     assetClass: 'Options',
@@ -283,9 +283,12 @@ export default function StrategiesPage() {
       try {
         const runningRes = await fetchReport(2);
         if (isMounted && runningRes.success && Array.isArray(runningRes.list) && runningRes.list.length > 0) {
+          const savedBotNames = JSON.parse(localStorage.getItem('algo_bot_names') || '{}');
           const mappedRunning = runningRes.list.map((item, idx) => ({
             id: `api-run-${item.InstID || idx}`,
             instId: item.InstID,
+            strategyName: item.ResearchAlgoType || item.AlgoName || 'Nifty Algo',
+            botName: savedBotNames[item.InstID] || item.BotName || (item.AlgoName && item.AlgoName !== item.ResearchAlgoType ? item.AlgoName : ''),
             title: item.ResearchAlgoType || item.AlgoName || 'Nifty Algo',
             status: 'RUNNING',
             tags: ['RESEARCH BACKED', 'INTRADAY'],
@@ -300,9 +303,12 @@ export default function StrategiesPage() {
 
         const completedRes = await fetchReport(3);
         if (isMounted && completedRes.success && Array.isArray(completedRes.list) && completedRes.list.length > 0) {
+          const savedBotNames = JSON.parse(localStorage.getItem('algo_bot_names') || '{}');
           const mappedCompleted = completedRes.list.map((item, idx) => ({
             id: `api-comp-${item.InstID || idx}`,
             instId: item.InstID,
+            strategyName: item.ResearchAlgoType || item.AlgoName || 'Nifty Algo',
+            botName: savedBotNames[item.InstID] || item.BotName || (item.AlgoName && item.AlgoName !== item.ResearchAlgoType ? item.AlgoName : ''),
             title: item.ResearchAlgoType || item.AlgoName || 'Nifty Algo',
             status: 'COMPLETED',
             tags: ['RESEARCH BACKED', 'INTRADAY'],
@@ -343,13 +349,39 @@ export default function StrategiesPage() {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && videoModal.isOpen) {
-        handleCloseVideo();
+      if (e.key === 'Escape') {
+        if (videoModal.isOpen) handleCloseVideo();
+        if (activeModal) {
+          setActiveModal(null);
+          setSelectedStrategy(null);
+          setTradeConfirmed(false);
+        }
+        if (isViewReportModalOpen) setIsViewReportModalOpen(false);
+        if (isTradesModalOpen) setIsTradesModalOpen(false);
+        if (isPositionModalOpen) setIsPositionModalOpen(false);
+        if (isStopModalOpen) setIsStopModalOpen(false);
+        if (isDeleteModalOpen) setIsDeleteModalOpen(false);
+        if (restartConfirmStrategy) setRestartConfirmStrategy(null);
+        if (isSortOpen) setIsSortOpen(false);
+        if (isFilterOpen) setIsFilterOpen(false);
+        if (openRunningMenuId) setOpenRunningMenuId(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [videoModal.isOpen]);
+  }, [
+    videoModal.isOpen,
+    activeModal,
+    isViewReportModalOpen,
+    isTradesModalOpen,
+    isPositionModalOpen,
+    isStopModalOpen,
+    isDeleteModalOpen,
+    restartConfirmStrategy,
+    isSortOpen,
+    isFilterOpen,
+    openRunningMenuId
+  ]);
 
   // Outside click refs
   const sortRef = useRef(null);
@@ -476,11 +508,17 @@ export default function StrategiesPage() {
   };
 
   const handleKnowMore = (strategy) => {
+    if (videoModal.isOpen) {
+      handleCloseVideo();
+    }
     setSelectedStrategy(strategy);
     setActiveModal('knowMore');
   };
 
   const handlePlay = (strategy) => {
+    if (activeModal) {
+      closeModal();
+    }
     const isTheta = strategy?.id?.includes('theta') || (strategy?.title && strategy.title.toLowerCase().includes('theta'));
     const videoUrl = strategy?.videoUrl || (isTheta
       ? 'https://www.youtube.com/watch?v=Yo2U89a-0D4'
@@ -637,6 +675,8 @@ export default function StrategiesPage() {
 
     const newRunningStrategy = {
       id: 'run-' + Date.now(),
+      strategyName: restartConfirmStrategy.strategyName || strategyTitle,
+      botName: restartConfirmStrategy.botName || restartConfirmStrategy.runName || '',
       title: strategyTitle,
       startTime: `${dateStr} - ${timeStr}`,
       endTime: `${dateStr} - 03:30PM`,
@@ -690,6 +730,12 @@ export default function StrategiesPage() {
     selectedTypes.length +
     selectedAssetClasses.length +
     selectedTrends.length;
+
+  const hasDraftFilters =
+    draftExchanges.length > 0 ||
+    draftTypes.length > 0 ||
+    draftAssetClasses.length > 0 ||
+    draftTrends.length > 0;
 
   // Filter & Sort computation
   const filteredStrategies = strategiesList
@@ -788,9 +834,9 @@ export default function StrategiesPage() {
         {/* Spring Algo Trading Card */}
         <div className={`banner-card spring-algo-card ${!hasWebinar ? 'banner-card--full' : ''}`}>
           <div className="banner-card-content">
-            <h2 className="banner-card-title">Spring - Algo Trading</h2>
+            <h2 className="banner-card-title">Algo Trading</h2>
             <p className="banner-card-desc">
-              <strong>Research-driven hedge strategies</strong> platform supported by <strong>ICICI Research,</strong> featuring <strong>stop-loss mechanisms</strong> and <strong>real-time Profit and Loss</strong>
+              Explore <strong>research-backed algorithmic strategies</strong> powered by <strong>ICICI Direct Research</strong>, featuring <strong>automated execution</strong>, <strong>stop-loss controls</strong>, and <strong>real-time Profit &amp; Loss</strong>.
             </p>
           </div>
           <div
@@ -880,7 +926,8 @@ export default function StrategiesPage() {
             </button>
           </div>
 
-          {/* Right Tool Controls (Grid/List Toggle, Sort By, Filter) */}
+          {/* Right Tool Controls (Grid/List Toggle, Sort By, Filter) - Hidden in Running & Completed tabs */}
+          {(activeTab === 'strategies' || activeTab === 'favourites') && (
           <div className="strategies-controls">
             {/* View Mode Toggle (Grid vs List) */}
             <div className="view-toggle">
@@ -956,13 +1003,13 @@ export default function StrategiesPage() {
                 className={`control-dropdown-btn filter-dropdown-btn ${isFilterOpen || totalActiveFilters > 0 ? 'active' : ''}`}
                 onClick={openFilterPopover}
               >
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg className="filter-icon-svg" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="2" y1="4" x2="18" y2="4" />
-                  <circle cx="13" cy="4" r="2.2" fill="#ffffff" stroke="currentColor" strokeWidth="1.6" />
+                  <circle className="filter-icon-circle" cx="13" cy="4" r="2.2" fill="var(--bg-card, #ffffff)" stroke="currentColor" strokeWidth="1.6" />
                   <line x1="2" y1="10" x2="18" y2="10" />
-                  <circle cx="7" cy="10" r="2.2" fill="#ffffff" stroke="currentColor" strokeWidth="1.6" />
+                  <circle className="filter-icon-circle" cx="7" cy="10" r="2.2" fill="var(--bg-card, #ffffff)" stroke="currentColor" strokeWidth="1.6" />
                   <line x1="2" y1="16" x2="18" y2="16" />
-                  <circle cx="14" cy="16" r="2.2" fill="#ffffff" stroke="currentColor" strokeWidth="1.6" />
+                  <circle className="filter-icon-circle" cx="14" cy="16" r="2.2" fill="var(--bg-card, #ffffff)" stroke="currentColor" strokeWidth="1.6" />
                 </svg>
                 <span>Filter</span>
                 {totalActiveFilters > 0 && <span className="filter-badge-dot">{totalActiveFilters}</span>}
@@ -972,7 +1019,10 @@ export default function StrategiesPage() {
                 <div className="dropdown-menu filter-menu">
                   <div className="filter-header">
                     <span className="filter-title">Filters</span>
-                    <button className="clear-all-btn" onClick={clearAllFilters}>
+                    <button
+                      className={`clear-all-btn ${hasDraftFilters || totalActiveFilters > 0 ? 'clear-all-btn--active' : ''}`}
+                      onClick={clearAllFilters}
+                    >
                       Clear All
                     </button>
                   </div>
@@ -1072,15 +1122,24 @@ export default function StrategiesPage() {
               )}
             </div>
           </div>
+          )}
         </div>
 
         {/* Main Content: Running Tab vs Completed Tab vs Filtered Strategies Grid */}
-        {activeTab === 'running' ? (
+        {activeTab === 'running' ? (() => {
+          const daysPnlNumeric = runningStrategies.reduce((sum, s) => {
+            const parsed = parseFloat(String(s.totalPnl || '0').replace(/[^0-9.-]/g, ''));
+            return sum + (Number.isFinite(parsed) ? parsed : 0);
+          }, 0);
+          const daysPnlState = daysPnlNumeric > 0 ? 'positive' : daysPnlNumeric < 0 ? 'negative' : 'neutral';
+          const formattedDaysPnl = `${daysPnlNumeric > 0 ? '+' : daysPnlNumeric < 0 ? '-' : ''}₹${Math.abs(daysPnlNumeric).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+          return (
           <div className="running-tab-content">
             {/* Day's P&L Card */}
-            <div className="days-pnl-card">
+            <div className={`days-pnl-card days-pnl-card--${daysPnlState}`}>
               <span className="days-pnl-label">Day's P&L</span>
-              <span className="days-pnl-val">+1,000</span>
+              <span className={`days-pnl-val days-pnl-val--${daysPnlState}`}>{formattedDaysPnl}</span>
             </div>
 
             {/* Running Strategies List */}
@@ -1096,9 +1155,9 @@ export default function StrategiesPage() {
                   <div key={item.id} className="running-strategy-card">
                     <div className="running-card-left">
                       <div className="running-title-row">
-                        <h4 className="running-card-title">{item.title}</h4>
-                        {!(item.title && item.title.toLowerCase().includes('theta')) && (
-                          <span className="running-status-badge">RUNNING</span>
+                        <h4 className="running-card-title">{item.strategyName || item.title}</h4>
+                        {(item.botName || item.runName) && (
+                          <span className="running-bot-name">{item.botName || item.runName}</span>
                         )}
                       </div>
                       <div className="running-card-tags">
@@ -1183,8 +1242,13 @@ export default function StrategiesPage() {
                               setOpenRunningMenuId(openRunningMenuId === item.id ? null : item.id);
                             }}
                             title="More options"
+                            aria-label="More options"
                           >
-                            ⋮
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                              <circle cx="12" cy="5.5" r="1.75" />
+                              <circle cx="12" cy="12" r="1.75" />
+                              <circle cx="12" cy="18.5" r="1.75" />
+                            </svg>
                           </button>
                           {openRunningMenuId === item.id && (
                             <div className="running-more-menu" onClick={(e) => e.stopPropagation()}>
@@ -1252,17 +1316,6 @@ export default function StrategiesPage() {
                               <div className="running-menu-item" onClick={() => { showToast(`Viewing performance for ${item.title}`); setOpenRunningMenuId(null); }}>
                                 Performance
                               </div>
-                              <div className="running-menu-divider" />
-                              <div
-                                className="running-menu-item"
-                                onClick={() => {
-                                  setSelectedTradesStrategy(item);
-                                  setIsTradesModalOpen(true);
-                                  setOpenRunningMenuId(null);
-                                }}
-                              >
-                                Trades
-                              </div>
                             </div>
                           )}
                         </div>
@@ -1273,7 +1326,8 @@ export default function StrategiesPage() {
               )}
             </div>
           </div>
-        ) : activeTab === 'completed' ? (
+          );
+        })() : activeTab === 'completed' ? (
           <div className="completed-tab-content">
             <div className="completed-strategies-list">
               {completedStrategies.length === 0 ? (
@@ -1287,7 +1341,10 @@ export default function StrategiesPage() {
                   <div key={item.id} className="completed-strategy-card">
                     <div className="completed-card-left">
                       <div className="completed-title-row">
-                        <h4 className="completed-card-title">{item.title}</h4>
+                        <h4 className="completed-card-title">{item.strategyName || item.title}</h4>
+                        {(item.botName || item.runName) && (
+                          <span className="running-bot-name">{item.botName || item.runName}</span>
+                        )}
                         <span className="completed-status-badge">COMPLETED</span>
                       </div>
                       <div className="completed-card-tags">
@@ -1349,8 +1406,13 @@ export default function StrategiesPage() {
                             setOpenRunningMenuId(openRunningMenuId === item.id ? null : item.id);
                           }}
                           title="More options"
+                          aria-label="More options"
                         >
-                          ⋮
+                          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="12" cy="5.5" r="1.75" />
+                            <circle cx="12" cy="12" r="1.75" />
+                            <circle cx="12" cy="18.5" r="1.75" />
+                          </svg>
                         </button>
                         {openRunningMenuId === item.id && (
                           <div className="running-more-menu" onClick={(e) => e.stopPropagation()}>
@@ -1376,17 +1438,6 @@ export default function StrategiesPage() {
                               onClick={() => handleDeleteCompletedStrategy(item)}
                             >
                               Delete
-                            </div>
-                            <div className="running-menu-divider" />
-                            <div
-                              className="running-menu-item"
-                              onClick={() => {
-                                setSelectedTradesStrategy(item);
-                                setIsTradesModalOpen(true);
-                                setOpenRunningMenuId(null);
-                              }}
-                            >
-                              Trades
                             </div>
                           </div>
                         )}
@@ -1430,13 +1481,13 @@ export default function StrategiesPage() {
           <img src={statusIcon} alt="status" className="toast-status-icon" />
           <div className="toast-text-content">
             {toastMessage.includes('Your order for') ? (
-              <>
-                <span>
-                  Your order for {toastMessage.includes('Nifty Theta') ? 'Nifty Theta' : (toastMessage.match(/Your order for (.*?) has been placed/)?.[1] || 'Smart Trade')} has been placed
-                </span>
-                <span>successfully. To know more visit your Running</span>
-                <span>Strategy</span>
-              </>
+              <span>
+                Your order for {toastMessage.includes('Nifty Theta') ? 'Nifty Theta' : (toastMessage.match(/Your order for (.*?) has been placed/)?.[1] || 'Smart Trade')} has been placed successfully. To{' '}
+                <span className="toast-know-more-link" onClick={() => setActiveTab('running')}>
+                  know more
+                </span>{' '}
+                visit your Running Strategy
+              </span>
             ) : (
               <span>{toastMessage}</span>
             )}
@@ -1462,7 +1513,7 @@ export default function StrategiesPage() {
                 </button>
                 <button className="modal-close-btn" onClick={closeModal} title="Close" aria-label="Close">
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="#353535" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </button>
               </div>
@@ -1576,11 +1627,8 @@ export default function StrategiesPage() {
                 </button>
               ) : (
                 <>
-                  <button className="modal-btn-cancel" onClick={closeModal}>
-                    Cancel
-                  </button>
                   <button
-                    className="modal-btn-test"
+                    className="modal-btn-cancel"
                     onClick={() => {
                       const strat = selectedStrategy;
                       closeModal();
@@ -1592,6 +1640,16 @@ export default function StrategiesPage() {
                     }}
                   >
                     Test Strategy
+                  </button>
+                  <button
+                    className="modal-btn-trade"
+                    onClick={() => {
+                      const strat = selectedStrategy;
+                      closeModal();
+                      handleTrade(strat);
+                    }}
+                  >
+                    Trade
                   </button>
                 </>
               )}
@@ -1608,7 +1666,11 @@ export default function StrategiesPage() {
               <h3 className="modal-title">
                 {!tradeConfirmed ? `${selectedStrategy.title}` : 'Order Confirmation'}
               </h3>
-              <button className="modal-close-btn" onClick={closeModal}>✕</button>
+              <button className="modal-close-btn" onClick={closeModal} aria-label="Close">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
             </div>
 
             <div className="modal-body">
@@ -1921,6 +1983,8 @@ export default function StrategiesPage() {
 
                     const stoppedCompletedItem = {
                       id: `comp-${Date.now()}`,
+                      strategyName: selectedStopStrategy.strategyName || selectedStopStrategy.title,
+                      botName: selectedStopStrategy.botName || selectedStopStrategy.runName || '',
                       title: selectedStopStrategy.title,
                       status: 'COMPLETED',
                       tags: selectedStopStrategy.tags && selectedStopStrategy.tags.length > 0
@@ -1959,13 +2023,15 @@ export default function StrategiesPage() {
                 onClick={() => setIsDeleteModalOpen(false)}
                 aria-label="Close"
               >
-                <img src={closeIcon} alt="Close" className="delete-confirm-modal-close-icon" />
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
             <div className="delete-confirm-modal-body">
               <p className="delete-confirm-modal-text primary-desc">
-                This will remove all the files related to your Algo. Please make sure you Booked have downloaded the files before deleting, in case you need them later.
+                This will remove all the files related to your Algo. Please make sure you have downloaded the files before deleting, in case you need them later.
               </p>
               <p className="delete-confirm-modal-text">
                 Are you sure?
@@ -2143,7 +2209,9 @@ export default function StrategiesPage() {
                 onClick={() => setRestartConfirmStrategy(null)}
                 aria-label="Close"
               >
-                ✕
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
@@ -2282,7 +2350,9 @@ export default function StrategiesPage() {
                 onClick={() => setRestartConfirmStrategy(null)}
                 aria-label="Close"
               >
-                ✕
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
@@ -2392,7 +2462,9 @@ export default function StrategiesPage() {
                 title="Close"
                 aria-label="Close"
               >
-                <img src={closeIcon} alt="Close" width="16" height="16" />
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             </div>
 
@@ -2401,8 +2473,8 @@ export default function StrategiesPage() {
                 Please select the time period for which you want to see the{' '}
                 <span className="view-report-target">
                   {reportStrategy?.title
-                    ? (reportStrategy.title.toLowerCase().includes('theta') ? 'Nifty Thetha report.' : `${reportStrategy.title} report.`)
-                    : 'Nifty Thetha report.'}
+                    ? (reportStrategy.title.toLowerCase().includes('theta') ? `${reportStrategy.title} report.` : `${reportStrategy.title} report.`)
+                    : 'Nifty Theta report.'}
                 </span>
               </p>
 
@@ -2458,7 +2530,7 @@ export default function StrategiesPage() {
               </div>
               <button className="modal-close-btn" onClick={handleCloseVideo} title="Close" aria-label="Close">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="#353535" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M1.5 1.5L12.5 12.5M12.5 1.5L1.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
             </div>
