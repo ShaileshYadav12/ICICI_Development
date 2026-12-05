@@ -1132,7 +1132,7 @@ export default function StrategiesPage() {
             return sum + (Number.isFinite(parsed) ? parsed : 0);
           }, 0);
           const daysPnlState = daysPnlNumeric > 0 ? 'positive' : daysPnlNumeric < 0 ? 'negative' : 'neutral';
-          const formattedDaysPnl = `${daysPnlNumeric > 0 ? '+' : daysPnlNumeric < 0 ? '-' : ''}₹${Math.abs(daysPnlNumeric).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          const formattedDaysPnl = `${daysPnlNumeric < 0 ? '-' : ''}₹${Math.abs(daysPnlNumeric).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
           return (
           <div className="running-tab-content">
